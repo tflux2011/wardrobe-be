@@ -1,3 +1,4 @@
+import { recordShadow } from '../services/aria_shadow';
 import { ApiError } from '../utils/errors';
 import { withAllowance } from '../services/usage';
 import { Router, Request, Response } from 'express';
@@ -9,6 +10,7 @@ import { rotationCandidates } from '../services/wardrobe_rotation';
 export const outfitsRouter = Router();
 
 const suggestSchema = z.object({
+  shadowPilot: z.literal(true).optional(),
   occasion: z.enum(['casual', 'work', 'evening', 'formal', 'sport']),
   weather: z.object({
     temp: z.number(),
@@ -73,6 +75,7 @@ outfitsRouter.post('/suggest', async (req: Request, res: Response) => {
       wardrobe,
       styleProfile:styleProfile||undefined,
     }));
+    if(parsed.data.shadowPilot){try{const shadowId=await recordShadow(uid,{occasion,weather},wardrobe.map(item=>item.id),suggestions);res.setHeader('X-Aria-Shadow-Id',shadowId);}catch{console.warn('[aria-shadow] Observation unavailable; application result unchanged');}}
     return res.json(suggestions);
   } catch (err) {
     if(err instanceof ApiError)return res.status(err.statusCode).json({error:err.message,details:err.details});

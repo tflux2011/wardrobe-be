@@ -36,7 +36,7 @@ async function ownedRun(uid:string,id:string) {
 }
 export async function getAria(uid:string,id:string) {return ariaView(await ownedRun(uid,id));}
 export async function listAria(uid:string) {
-  return (await prisma.ariaRun.findMany({where:{userId:uid},orderBy:{createdAt:'desc'},take:30})).map(ariaView);
+  return (await prisma.ariaRun.findMany({where:{userId:uid,NOT:{requestKey:{startsWith:'shadow:'}}},orderBy:{createdAt:'desc'},take:30})).map(ariaView);
 }
 
 export type Generator = (input:Input, wardrobe:any[])=>Promise<{proposal:unknown;model:string;usage:any}>;
@@ -92,6 +92,7 @@ export async function decideAria(uid:string,id:string,decision:'approve'|'cancel
     await lockUser(tx,uid);
     const [row]=await decisionContext(tx,uid,id);
     if(!row)throw new ApiError(404,'This run could not be found.');
+    if(row.requestKey.startsWith('shadow:'))throw new ApiError(409,'A passive observation cannot execute an action.');
     if(row.status==='saved'||row.status==='cancelled')return ariaView(row);
     if(decision==='cancel')return ariaView(await tx.ariaRun.update({where:{id},data:{status:'cancelled',lease:null,leaseUntil:null,
       events:append(row.events,event('cancelled','You declined this run. No look was saved.'))}}));

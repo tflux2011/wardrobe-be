@@ -1,3 +1,4 @@
+import { summarizeShadow,SHADOW_PREFIX } from '../services/aria_shadow';
 import { protectCredentials } from '../middleware/abuse';
 import express from 'express';
 import { prisma } from '../lib/prisma';
@@ -53,6 +54,11 @@ adminRouter.post('/login', protectCredentials, (req, res) => {
 });
 
 adminRouter.use(requireAdmin);
+adminRouter.get('/aria-shadow',async(_req,res)=>{
+ const rows=await prisma.ariaRun.findMany({where:{requestKey:{startsWith:SHADOW_PREFIX},createdAt:{gte:new Date(Date.now()-7*86400000)}},orderBy:{createdAt:'desc'},take:5000});
+ res.json({...summarizeShadow(rows),participants:new Set(rows.map(r=>r.userId)).size,truncated:rows.length===5000});
+});
+
 
 adminRouter.get('/test-supabase', async (req, res) => {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;

@@ -1,4 +1,5 @@
 import { performance } from 'node:perf_hooks';
+import { recordOutcome,shadowSummary } from '../services/aria_shadow';
 import { Router } from 'express';
 import { z } from 'zod';
 import { ariaInput } from '../services/aria_policy';
@@ -6,6 +7,13 @@ import { submitAria,executeAria,decideAria,getAria,listAria,ariaView,openAIAria 
 import { consoleData,policyInput,updatePolicy } from '../services/aria_console';
 
 export const ariaRouter=Router();
+ariaRouter.get('/shadow/summary',async(req,res)=>{res.json(await shadowSummary(req.user!.uid));});
+ariaRouter.post('/shadow/:id/outcomes',async(req,res)=>{
+ const parsed=z.object({kind:z.enum(['presented','opened','edited','marked_worn','helpful','unhelpful']),index:z.number().int().min(0).max(9),note:z.string().max(1000).optional()}).strict().safeParse(req.body);
+ if(!parsed.success)return res.status(400).json({error:'Choose a valid pilot interaction.'});
+ const found=await recordOutcome(req.user!.uid,String(req.params.id),parsed.data.kind,parsed.data.index,parsed.data.note);
+ res.status(found?200:404).json(found?{recorded:true}:{error:'Observation not found.'});
+});
 ariaRouter.get('/console',async(req,res)=>{res.json(await consoleData(req.user!.uid));});
 ariaRouter.put('/console/policy',async(req,res)=>{
   const parsed=policyInput.safeParse(req.body);

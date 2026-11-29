@@ -20,8 +20,8 @@ export async function updatePolicy(uid:string,value:unknown){
 }
 export async function consoleData(uid:string){
   const [rows,groups,policy,garmentCount,approvalRows]=await Promise.all([
-    prisma.ariaRun.findMany({where:{userId:uid},orderBy:{createdAt:'desc'},take:100}),
-    prisma.ariaRun.groupBy({by:['status'],where:{userId:uid},_count:{_all:true}}),
+    prisma.ariaRun.findMany({where:{userId:uid,NOT:{requestKey:{startsWith:'shadow:'}}},orderBy:{createdAt:'desc'},take:100}),
+    prisma.ariaRun.groupBy({by:['status'],where:{userId:uid,NOT:{requestKey:{startsWith:'shadow:'}}},_count:{_all:true}}),
     policyFor(prisma,uid),prisma.clothingItem.count({where:{userId:uid}}),
     prisma.ariaRun.findMany({where:{userId:uid,status:'awaiting_approval'},orderBy:{createdAt:'asc'},take:100}),
   ]);

@@ -55,6 +55,7 @@ export async function runCleanupTask() {
       });
       if(unused)await removePrivatePhotos(asset.userId,[asset.id]);
     }
+    await prisma.ariaRun.deleteMany({where:{requestKey:{startsWith:'shadow:v1:'},createdAt:{lt:new Date(Date.now()-14*86400000)}}});
     const retention=new Date(Date.now()-90*24*60*60*1000);
     await prisma.usageOperation.deleteMany({where:{state:{not:'pending'},createdAt:{lt:retention}}});
     await prisma.usageCounter.deleteMany({where:{feature:{not:'auth'},period:{lt:retention.toISOString().slice(0,7)}}});

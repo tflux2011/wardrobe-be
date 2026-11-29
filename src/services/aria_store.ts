@@ -29,7 +29,7 @@ export async function claimRun(uid:string,id:string,lease:string,started:Entry){
           WHEN NOT COALESCE((SELECT "cloudAllowed" FROM "AriaPolicy" WHERE "userId"=${uid}),true)
             THEN jsonb_build_object('at',${started.at}::text,'kind','policy_deferred','detail','Cloud inference is disabled by your workspace policy.')
           ELSE ${JSON.stringify(started)}::jsonb END))::text
-      WHERE r.id=${id} AND r."userId"=${uid}
+      WHERE r.id=${id} AND r."userId"=${uid} AND r."requestKey" NOT LIKE 'shadow:%'
         AND r.status NOT IN ('awaiting_approval','needs_investigation','saved','cancelled')
         AND (r.status<>'running' OR r."leaseUntil" IS NULL OR r."leaseUntil"<=CURRENT_TIMESTAMP)
       RETURNING r.*
@@ -63,7 +63,7 @@ export async function decisionContext(tx:Prisma.TransactionClient,uid:string,id:
       FROM "AriaPolicy" p WHERE p."userId"=${uid}) AS policy,
       COALESCE((SELECT jsonb_agg(g.id) FROM "ClothingItem" g WHERE g."userId"=${uid}
         AND g.id IN (SELECT jsonb_array_elements_text(COALESCE(r.proposal::jsonb->'itemIds','[]'::jsonb)))),'[]'::jsonb) AS "ownedIds"
-    FROM "AriaRun" r WHERE r.id=${id} AND r."userId"=${uid} FOR UPDATE OF r`;
+    FROM "AriaRun" r WHERE r.id=${id} AND r."userId"=${uid} AND r."requestKey" NOT LIKE 'shadow:%' FOR UPDATE OF r`;
 }
 export async function saveApproved(tx:Prisma.TransactionClient,uid:string,row:AriaRun,name:string,occasion:string,ids:string[],entry:Entry){
   // All three writes share one statement and transaction; a failed item/receipt
