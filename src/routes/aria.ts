@@ -2,8 +2,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { ariaInput } from '../services/aria_policy';
 import { submitAria,executeAria,decideAria,getAria,listAria,ariaView } from '../services/aria';
+import { consoleData,policyInput,updatePolicy } from '../services/aria_console';
 
 export const ariaRouter=Router();
+ariaRouter.get('/console',async(req,res)=>{res.json(await consoleData(req.user!.uid));});
+ariaRouter.put('/console/policy',async(req,res)=>{
+  const parsed=policyInput.safeParse(req.body);
+  if(!parsed.success)return res.status(400).json({error:'Choose a confidence threshold from 80% to 100%, and valid policy switches.'});
+  res.json(await updatePolicy(req.user!.uid,parsed.data));
+});
 ariaRouter.get('/',async(req,res)=>{res.json(await listAria(req.user!.uid));});
 ariaRouter.get('/:id',async(req,res)=>{res.json(await getAria(req.user!.uid,String(req.params.id)));});
 ariaRouter.post('/',async(req,res)=>{

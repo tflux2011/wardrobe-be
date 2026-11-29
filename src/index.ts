@@ -58,7 +58,7 @@ app.use('/api/trips', requireAuth, apiRateLimiter, signMediaResponses, tripsRout
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', release:'beta-security-v1', aria:'reviewed-looks-v1', timestamp: new Date().toISOString() });
+  res.json({ status: 'ok', release:'beta-security-v1', aria:'console-v1', timestamp: new Date().toISOString() });
 });
 
 // ── Global error handler ──────────────────────────────────────────────────────

@@ -3,6 +3,7 @@ import { prisma } from '../lib/prisma';
 import { ApiError } from '../utils/errors';
 import { lockUser, withAllowance } from './usage';
 import { ariaInput, validateAriaProposal, type AriaProposal } from './aria_policy';
+import { policyFor } from './aria_console';
 
 type Input = ReturnType<typeof ariaInput.parse>;
 type Event = { at:string; kind:string; detail:string };
@@ -64,6 +65,11 @@ export async function executeAria(uid:string,id:string,generator:Generator=openA
     if(!row)throw new ApiError(404,'This run could not be found.');
     if(['awaiting_approval','needs_investigation','saved','cancelled'].includes(row.status))return {row,claimed:false};
     if(row.status==='running'&&row.leaseUntil&&row.leaseUntil>new Date())return {row,claimed:false};
+    const policy=await policyFor(tx,uid);
+    if(policy.paused||!policy.cloudAllowed){
+      const blocked=await tx.ariaRun.update({where:{id},data:{status:'deferred',events:append(row.events,event('policy_deferred',policy.paused?'Your ARIA workspace is paused.':'Cloud inference is disabled by your workspace policy.'))}});
+      return {row:blocked,claimed:false};
+    }
     const running=await tx.ariaRun.update({where:{id},data:{status:'running',lease:randomUUID(),leaseUntil:new Date(Date.now()+120000),
       events:append(row.events,event('generation_started','OpenAI is considering your selected garments. Only garment descriptions are sent.'))}});
     return {row:running,claimed:true};
@@ -80,8 +86,9 @@ export async function executeAria(uid:string,id:string,generator:Generator=openA
       await lockUser(tx,uid);
       const current=await tx.ariaRun.findUniqueOrThrow({where:{id}});
       if(current.lease!==row.lease||current.status!=='running')return ariaView(current);
-      const ready=proposal.confidence>=.8;
-      const detail=ready?'Garment IDs and action limits passed. Your approval is required before saving.':'Confidence is below 80%. This proposal cannot be saved; start a new selection.';
+      const policy=await policyFor(tx,uid);
+      const ready=proposal.confidence>=policy.minConfidence;
+      const detail=ready?'Garment IDs and action limits passed. Your approval is required before saving.':`Confidence is below ${Math.round(policy.minConfidence*100)}%. This proposal cannot be saved; start a new selection.`;
       const events=append(append(current.events,event('provider_completed',JSON.stringify({model:generated.model,usageReported:generated.usage||null}))),event('policy_checked',detail));
       return ariaView(await tx.ariaRun.update({where:{id},data:{proposal:JSON.stringify(proposal),status:ready?'awaiting_approval':'needs_investigation',lease:null,leaseUntil:null,events}}));
     });
@@ -105,8 +112,10 @@ export async function decideAria(uid:string,id:string,decision:'approve'|'cancel
     if(decision==='cancel')return ariaView(await tx.ariaRun.update({where:{id},data:{status:'cancelled',lease:null,leaseUntil:null,
       events:append(row.events,event('cancelled','You declined this run. No look was saved.'))}}));
     if(row.status!=='awaiting_approval'||!row.proposal)throw new ApiError(409,'This run is not ready to save.');
+    const policy=await policyFor(tx,uid);
+    if(policy.paused)throw new ApiError(409,'Your ARIA workspace is paused. Resume it before approving actions.');
     const input:Input=JSON.parse(row.input), proposal:AriaProposal=validateAriaProposal(JSON.parse(row.proposal),input.itemIds);
-    if(proposal.confidence<.8)throw new ApiError(409,'This proposal needs further investigation.');
+    if(proposal.confidence<policy.minConfidence)throw new ApiError(409,'This proposal falls below your current confidence threshold. Start a new selection.');
     const owned=await tx.clothingItem.count({where:{userId:uid,id:{in:proposal.itemIds}}});
     if(owned!==proposal.itemIds.length)throw new ApiError(409,'Your wardrobe changed. Start a new selection.');
     const outfit=await tx.outfit.create({data:{id:`aria-${id}`,userId:uid,name:proposal.name,occasion:input.occasion,

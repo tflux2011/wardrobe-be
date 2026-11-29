@@ -24,6 +24,7 @@ model User {
   outfits       Outfit[]
   trips         Trip[]
   ariaRuns      AriaRun[]
+  ariaPolicy    AriaPolicy?
 }
 
 model ClothingItem {
@@ -155,4 +156,14 @@ model AriaRun {
   updatedAt DateTime @updatedAt
   @@unique([userId, requestKey])
   @@index([userId, createdAt])
+}
+
+model AriaPolicy {
+  userId String @id
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paused Boolean @default(false)
+  cloudAllowed Boolean @default(true)
+  minConfidence Float @default(0.8)
+  events String @default("[]")
+  updatedAt DateTime @updatedAt
 }
