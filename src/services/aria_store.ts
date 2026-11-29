@@ -3,7 +3,7 @@ import type { AriaRun, Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { defaultPolicy } from './aria_console';
 
-type Entry={at:string;kind:string;detail:string};
+type Entry={at:string;kind:string;detail:string;code?:string;retryable?:boolean;nextStep?:string};
 export async function insertRun(uid:string,id:string,key:string,hash:string,input:string,events:string){
   return prisma.$queryRaw<AriaRun[]>`
     INSERT INTO "AriaRun" (id,"userId","requestKey","inputHash",input,events,status,"updatedAt")
