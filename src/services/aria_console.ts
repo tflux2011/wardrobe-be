@@ -19,12 +19,13 @@ export async function updatePolicy(uid:string,value:unknown){
   });
 }
 export async function consoleData(uid:string){
-  const [rows,groups,policy,garmentCount]=await Promise.all([
+  const [rows,groups,policy,garmentCount,approvalRows]=await Promise.all([
     prisma.ariaRun.findMany({where:{userId:uid},orderBy:{createdAt:'desc'},take:100}),
     prisma.ariaRun.groupBy({by:['status'],where:{userId:uid},_count:{_all:true}}),
     policyFor(prisma,uid),prisma.clothingItem.count({where:{userId:uid}}),
+    prisma.ariaRun.findMany({where:{userId:uid,status:'awaiting_approval'},orderBy:{createdAt:'asc'},take:100}),
   ]);
   return {checkedAt:new Date().toISOString(),scope:'Your account',application:{id:'clad',name:'Clad',workflow:'Reviewed looks',url:'https://clad.style/app/reviewed-looks',garmentCount},
-    counts:Object.fromEntries(groups.map(g=>[g.status,g._count._all])),runs:rows.map(ariaView),
+    counts:Object.fromEntries(groups.map(g=>[g.status,g._count._all])),runs:rows.map(ariaView),approvalRuns:approvalRows.map(ariaView),
     policy:{paused:policy.paused,cloudAllowed:policy.cloudAllowed,minConfidence:policy.minConfidence,events:JSON.parse(policy.events),updatedAt:policy.updatedAt}};
 }
