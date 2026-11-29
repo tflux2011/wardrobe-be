@@ -58,7 +58,10 @@ export const openAIAria:Generator=async(input,wardrobe)=>{
   return {proposal:JSON.parse(text),model:data.model||model,usage:data.usage};
 };
 
-export async function executeAria(uid:string,id:string,generator:Generator=openAIAria) {
+// Injectable accounting is for offline mechanism evaluation; HTTP routes always use the default.
+export type InferenceAccounting = <T>(uid:string,work:()=>Promise<T>)=>Promise<T>;
+const defaultAccounting:InferenceAccounting=(uid,work)=>withAllowance(uid,'styling',work);
+export async function executeAria(uid:string,id:string,generator:Generator=openAIAria,account:InferenceAccounting=defaultAccounting) {
   const claim=await prisma.$transaction(async tx=>{
     await lockUser(tx,uid);
     const row=await tx.ariaRun.findFirst({where:{id,userId:uid}});
@@ -80,7 +83,7 @@ export async function executeAria(uid:string,id:string,generator:Generator=openA
     const pieces=await prisma.clothingItem.findMany({where:{userId:uid,id:{in:input.itemIds}},
       select:{id:true,name:true,category:true,colors:true,style:true}});
     if(pieces.length!==input.itemIds.length)throw new Error('Wardrobe selection changed');
-    const generated=await withAllowance(uid,'styling',()=>generator(input,pieces));
+    const generated=await account(uid,()=>generator(input,pieces));
     const proposal=validateAriaProposal(generated.proposal,input.itemIds);
     return await prisma.$transaction(async tx=>{
       await lockUser(tx,uid);
