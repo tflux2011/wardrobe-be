@@ -36,6 +36,12 @@ async function main(){
     assert.equal(mine.runs.length,2);assert.equal(theirs.runs.length,0);assert.equal(theirs.policy.minConfidence,.8);
     assert.equal(mine.counts.awaiting_approval,1);assert.ok(mine.policy.events.length>=5);
     checks.push('dashboard data and policy history are account scoped');
+    await prisma.ariaRun.update({where:{id:first.id},data:{createdAt:new Date('2000-01-01T00:00:00Z')}});
+    await prisma.ariaRun.createMany({data:Array.from({length:105},()=>({id:randomUUID(),userId:uid,requestKey:randomUUID(),inputHash:'verification-fixture',input:JSON.stringify(input),status:'cancelled'}))});
+    const paged=await consoleData(uid);
+    assert.equal(paged.runs.some(r=>r.id===first.id),false);
+    assert.equal(paged.approvalRuns.some(r=>r.id===first.id),true);
+    checks.push('old pending approvals remain visible outside recent history');
     await updatePolicy(uid,defaultPolicy);
     assert.equal((await decideAria(uid,first.id,'approve')).status,'saved');
     assert.equal((await consoleData(uid)).counts.saved,1);
