@@ -7,7 +7,7 @@ import { generateOutfitSuggestions } from '../services/claude_service';
 import { prisma } from '../lib/prisma';
 import { rotationCandidates } from '../services/wardrobe_rotation';
 
-export const outfitsRouter = Router();
+
 
 const suggestSchema = z.object({
   shadowPilot: z.literal(true).optional(),
@@ -29,6 +29,8 @@ const suggestSchema = z.object({
   itemIds: z.array(z.string()).optional(),
 });
 
+export function createOutfitsRouter({loadWardrobe=(query:any)=>prisma.clothingItem.findMany(query),suggest=generateOutfitSuggestions,account=withAllowance,observe=recordShadow}={}){
+const outfitsRouter=Router();
 // POST /api/outfits/suggest
 outfitsRouter.post('/suggest', async (req: Request, res: Response) => {
   const uid = req.user?.uid;
@@ -47,7 +49,7 @@ outfitsRouter.post('/suggest', async (req: Request, res: Response) => {
       queryConditions.id = { in: itemIds };
     }
 
-    const dbItems = await prisma.clothingItem.findMany({
+    const dbItems = await loadWardrobe({
       where: queryConditions,
     });
 
@@ -69,13 +71,13 @@ outfitsRouter.post('/suggest', async (req: Request, res: Response) => {
       wearCount:item.wearCount,
     }));
 
-    const suggestions = await withAllowance(uid,'styling',()=>generateOutfitSuggestions({
+    const suggestions = await account(uid,'styling',()=>suggest({
       occasion,
       weather,
       wardrobe,
       styleProfile:styleProfile||undefined,
     }));
-    if(parsed.data.shadowPilot){try{const shadowId=await recordShadow(uid,{occasion,weather},wardrobe.map(item=>item.id),suggestions);res.setHeader('X-Aria-Shadow-Id',shadowId);}catch{console.warn('[aria-shadow] Observation unavailable; application result unchanged');}}
+    if(parsed.data.shadowPilot){try{const shadowId=await observe(uid,{occasion,weather},wardrobe.map(item=>item.id),suggestions);res.setHeader('X-Aria-Shadow-Id',shadowId);}catch{console.warn('[aria-shadow] Observation unavailable; application result unchanged');}}
     return res.json(suggestions);
   } catch (err) {
     if(err instanceof ApiError)return res.status(err.statusCode).json({error:err.message,details:err.details});
@@ -83,3 +85,7 @@ outfitsRouter.post('/suggest', async (req: Request, res: Response) => {
     return res.status(500).json({ error: 'Failed to generate outfit suggestions' });
   }
 });
+
+return outfitsRouter;
+}
+export const outfitsRouter=createOutfitsRouter();
