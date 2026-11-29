@@ -1,6 +1,6 @@
 # ARIA latency changes
 
-The optimized implementation is a release candidate. Enable `DATABASE_POOL_MODE=session` on the persistent backend to use the existing Supabase shared pool endpoint on port 5432 with reusable prepared queries. The switch preserves the configured host, credentials, database, TLS setting and explicit connection limit. If no limit is set, it caps this backend's pool at three connections. Without this setting, the original transaction-pool configuration remains in effect. The stored DATABASE_URL does not need to be rewritten.
+The optimized implementation is deployed. Render now defaults to session mode via its documented `RENDER=true` marker. Other persistent environments can enable `DATABASE_POOL_MODE=session` to use the existing Supabase shared pool endpoint on port 5432 with reusable prepared queries. The switch preserves the configured host, credentials, database, TLS setting and explicit connection limit. If no limit is set, it caps this backend's pool at three connections. An explicit `DATABASE_POOL_MODE=transaction` keeps the configured transaction-pool URL; non-Render environments also retain it by default. The stored DATABASE_URL does not need to be rewritten.
 
 Do not use session pooling indiscriminately for serverless workers. Review database connection capacity before increasing the pool or scaling backend replicas. Session pooling is documented for persistent IPv4 backends at https://supabase.com/docs/guides/database/connecting-to-postgres.
 
@@ -30,3 +30,5 @@ Both use synthetic records and deterministic provider fixtures. The latency scri
 Timings are warm-service measurements from one Mac to a shared hosted database. Model generation, actual human review, browser/HTTP/authentication traffic and cold service start are excluded. Passing a small sample below one second does not create a production latency guarantee. Measure the deployed backend separately before advertising a production target.
 
 This change does not tune model choice, shorten prompts, remove human approval, cache policy decisions or defer required durable writes.
+
+Live rollout verification uses `src/scripts/verify_aria_release.ts`. It creates and removes a synthetic Firebase account and owned database records, makes one real provider request, checks approval replay and persisted diagnostics, and writes sanitized timing evidence. `Server-Timing` separates ARIA service time from provider time; both exclude middleware authentication and network transit. Run only when a live provider request is intended.
