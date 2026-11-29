@@ -59,7 +59,7 @@ app.use('/api/trips', requireAuth, apiRateLimiter, signMediaResponses, tripsRout
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', release:'beta-security-v1', aria:'runtime-v2', databasePool:databasePoolMode(process.env)||'configured', commit:process.env.RENDER_GIT_COMMIT?.slice(0,12)||'local', timestamp: new Date().toISOString() });
+  res.json({ status: 'ok', release:'beta-security-v1', aria:'runtime-v3', databasePool:databasePoolMode(process.env)||'configured', commit:process.env.RENDER_GIT_COMMIT?.slice(0,12)||'local', timestamp: new Date().toISOString() });
 });
 
 // ── Global error handler ──────────────────────────────────────────────────────
