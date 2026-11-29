@@ -1,3 +1,4 @@
+import { databasePoolMode } from './lib/database_connection';
 import { weatherRouter } from './routes/weather';
 import { ariaRouter } from './routes/aria';
 import dotenv from 'dotenv';
@@ -58,7 +59,7 @@ app.use('/api/trips', requireAuth, apiRateLimiter, signMediaResponses, tripsRout
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', release:'beta-security-v1', aria:'console-v1', timestamp: new Date().toISOString() });
+  res.json({ status: 'ok', release:'beta-security-v1', aria:'runtime-v2', databasePool:databasePoolMode(process.env)||'configured', commit:process.env.RENDER_GIT_COMMIT?.slice(0,12)||'local', timestamp: new Date().toISOString() });
 });
 
 // ── Global error handler ──────────────────────────────────────────────────────

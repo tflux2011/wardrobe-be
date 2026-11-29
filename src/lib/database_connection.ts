@@ -10,3 +10,7 @@ export function databaseUrl(value:string|undefined,mode:string|undefined){
   if(!url.searchParams.has('sslmode'))url.searchParams.set('sslmode','require');
   return url.toString();
 }
+
+export function databasePoolMode(env:{DATABASE_POOL_MODE?:string;RENDER?:string}){
+  return env.DATABASE_POOL_MODE ?? (env.RENDER==='true'?'session':undefined);
+}
