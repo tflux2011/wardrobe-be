@@ -1,4 +1,5 @@
 import { weatherRouter } from './routes/weather';
+import { ariaRouter } from './routes/aria';
 import dotenv from 'dotenv';
 // Load env vars before any other imports so modules that read process.env at
 // module-evaluation time (e.g. claude_service.ts) see the correct values.
@@ -50,13 +51,14 @@ app.use('/api/clothing', requireAuth, apiRateLimiter, signMediaResponses, clothi
 app.use('/api/images', requireAuth, apiRateLimiter, signMediaResponses, imagesRouter);
 app.use('/api/outfits', requireAuth, apiRateLimiter, signMediaResponses, outfitsRouter);
 app.use('/api/outfits', requireAuth, apiRateLimiter, signMediaResponses, weeklyRouter);
+app.use('/api/aria', requireAuth, apiRateLimiter, ariaRouter);
 app.use('/api/stylist', requireAuth, stylistRateLimiter, apiRateLimiter, signMediaResponses, stylistRouter);
 app.use('/api/weather',requireAuth,apiRateLimiter,weatherRouter);
 app.use('/api/trips', requireAuth, apiRateLimiter, signMediaResponses, tripsRouter);
 
 // ── Health check ──────────────────────────────────────────────────────────────
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', release:'beta-security-v1', timestamp: new Date().toISOString() });
+  res.json({ status: 'ok', release:'beta-security-v1', aria:'reviewed-looks-v1', timestamp: new Date().toISOString() });
 });
 
 // ── Global error handler ──────────────────────────────────────────────────────
