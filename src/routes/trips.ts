@@ -7,7 +7,7 @@ import { dayChange,packingAfterDayChange } from '../services/trip_editing';
 import { prisma } from '../lib/prisma';
 import { generateTripPlan,pairWardrobeIdea } from '../services/claude_service';
 import { EmailService } from '../services/email_service';
-import { travelDetailsSchema, tripRequestSchema, tripDateRange, validateTripPlan } from '../services/trip_validation';
+import { travelDetailsSchema, tripRequestSchema, tripDateRange, validateTripPlan, validateTripStops, assignTripStops, tripStopForDate } from '../services/trip_validation';
 
 const router = Router();
 
@@ -49,7 +49,8 @@ router.post('/plan', async (req, res) => {
     if (!parsed.success) return res.status(400).json({ error: 'Add a destination, travel dates, and plans for your trip.' });
     const { destination, purpose, homeCity, styleProfile } = parsed.data;
     let dates;
-    try { dates = tripDateRange(parsed.data.startDate, parsed.data.endDate); }
+    let stops;
+    try { dates = tripDateRange(parsed.data.startDate, parsed.data.endDate); stops = validateTripStops(parsed.data.travelDetails?.stops, parsed.data.startDate, parsed.data.endDate); }
     catch (error) { return res.status(400).json({ error: (error as Error).message }); }
     const startDate = dates.startDate.toISOString(), endDate = dates.endDate.toISOString();
 
@@ -63,8 +64,9 @@ router.post('/plan', async (req, res) => {
     }
 
     const {plan,trip}=await withAllowance(uid,'trips',async()=>{
-    const plan = await generateValidatedTrip((repair) => generateTripPlan({
+    const generated = await generateValidatedTrip((repair) => generateTripPlan({
       repair,
+      stops,
       destination,
       startDate,
       endDate,
@@ -84,7 +86,8 @@ router.post('/plan', async (req, res) => {
       styleProfile,
     }), wardrobe.map(item => item.id), dates.days, parsed.data.travelDetails?.maxPieces);
 
-    if(parsed.data.travelDetails && plan.dailyOutfits.length) (plan.dailyOutfits[0] as any).travelDetails=parsed.data.travelDetails;
+    const plan = assignTripStops(generated, stops, startDate);
+    if(parsed.data.travelDetails && plan.dailyOutfits.length) (plan.dailyOutfits[0] as any).travelDetails={...parsed.data.travelDetails,...(homeCity?{homeCity}:{}),...(stops.length?{stops}:{})};
     const trip = await prisma.trip.create({
       data: {
         userId: uid,
@@ -171,7 +174,7 @@ router.patch('/:id/travel',async(req,res)=>{
     const parsed=travelDetailsSchema.safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Choose valid luggage and transport details.'});
     const trip=await prisma.trip.findFirst({where:{id:req.params.id,userId:uid}});if(!trip)return res.status(404).json({error:'Trip not found.'});
     const days=JSON.parse(trip.dailyOutfits);if(!days.length)return res.status(400).json({error:'This trip has no saved itinerary.'});
-    days[0]={...days[0],travelDetails:parsed.data};
+    days[0]={...days[0],travelDetails:{...days[0].travelDetails,...parsed.data}};
     const result=await prisma.trip.updateMany({where:{id:trip.id,userId:uid,dailyOutfits:trip.dailyOutfits},data:{dailyOutfits:JSON.stringify(days)}});
     if(!result.count)return res.status(409).json({error:'This trip changed elsewhere. Refresh it and try again.'});
     return res.json({...trip,dailyOutfits:days,packingList:JSON.parse(trip.packingList),suggestedAdditions:JSON.parse(trip.suggestedAdditions||'[]')});
@@ -199,7 +202,8 @@ router.patch('/:id/days/:index', async (req,res) => {
       delete outfit.perfume;
     } else {
       const date=new Date(trip.startDate);date.setUTCDate(date.getUTCDate()+index);
-      const generated=await generateTripPlan({destination:trip.destination,startDate:date.toISOString(),endDate:date.toISOString(),purpose:`${parsed.data.occasion}. This is one day of a trip for ${trip.purpose}. Transport and luggage: ${JSON.stringify(days[0]?.travelDetails??{})}. Prefer pieces already packed: ${trip.packingList}.`,styleProfile:parsed.data.styleProfile,wardrobe:wardrobe.map(i=>({...i,colors:JSON.parse(i.colors),occasions:JSON.parse(i.occasions),seasons:JSON.parse(i.seasons),tags:JSON.parse(i.tags)}))});
+      const stop=tripStopForDate(days[0]?.travelDetails?.stops??[],date.toISOString());
+      const generated=await generateTripPlan({destination:stop?.destination??trip.destination,startDate:date.toISOString(),endDate:date.toISOString(),purpose:`${parsed.data.occasion}. This is one day of a trip for ${stop?.purpose??trip.purpose}. Transport and luggage: ${JSON.stringify({...days[0]?.travelDetails,...(stop?{transport:stop.transport}:{})})}. Prefer pieces already packed: ${trip.packingList}.`,styleProfile:parsed.data.styleProfile,wardrobe:wardrobe.map(i=>({...i,colors:JSON.parse(i.colors),occasions:JSON.parse(i.occasions),seasons:JSON.parse(i.seasons),tags:JSON.parse(i.tags)}))});
       outfit=validateTripPlan(generated,wardrobe.map(i=>i.id),1).dailyOutfits[0].outfit;
     }
     if(parsed.data.occasion)outfit.occasion=parsed.data.occasion;
@@ -222,10 +226,11 @@ router.delete('/:id', async (req, res) => {
       return res.status(401).json({ error: 'Unauthorized' });
     }
 
-    await prisma.trip.deleteMany({
+    const deleted = await prisma.trip.deleteMany({
       where: { id, userId: uid },
     });
 
+    console.info(JSON.stringify({event:'trip_deleted',userId:uid,tripId:id,deletedCount:deleted.count,at:new Date().toISOString()}));
     res.json({ success: true });
   } catch (error) {
     if(error instanceof ApiError)return res.status(error.statusCode).json({error:error.message,details:error.details});

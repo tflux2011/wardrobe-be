@@ -474,6 +474,7 @@ export async function generateTripPlan(params: {
   homeCity?: string;
   styleProfile?: any;
   repair?: boolean;
+  stops?: {destination:string;startDate:string;endDate:string;transport:string;purpose?:string}[];
 }): Promise<TripPlan> {
   const model = getGeminiModel('gemini-2.5-flash', {responseMimeType: 'application/json', temperature: params.repair ? 0.2 : 0.6});
   const references = tripWardrobeReferences(params.wardrobe);
@@ -489,7 +490,7 @@ export async function generateTripPlan(params: {
     : '';
 
   const homeCityContext = homeCity
-    ? `The user is traveling from their home city of ${homeCity} to the destination city of ${destination}.
+    ? params.stops?.length ? `The journey starts in ${homeCity}. Follow the ordered stops below; do not assume a return to the first destination or home unless it is listed. Allow comfortable layers for transport between stops.` : `The user is traveling from their home city of ${homeCity} to the destination city of ${destination}.
 Because they are traveling between these two cities, they will encounter the weather in both locations on their departure and return travel days.
 You MUST pack and suggest items (e.g., versatile layers, comfortable travel transit outfits) that cater for the climates in BOTH ${homeCity} and ${destination}, ensuring comfortable transit and seamless styling across both cities.`
     : '';
@@ -499,6 +500,9 @@ You MUST pack and suggest items (e.g., versatile layers, comfortable travel tran
 
 ${homeCityContext}
 
+${params.stops?.length ? `This is ONE journey with these ordered stops: ${JSON.stringify(params.stops)}.
+Choose each day's clothes for the stop covering that date, its transport, activities and likely seasonal climate. When stops share a transfer date, use the arriving stop and comfortable travel layers. Return exactly ONE outfit per calendar day across the whole route. Reuse pieces across stops and make ONE shared packing list within the target; never treat each stop as a separate suitcase. Do not describe estimated seasonal conditions as a verified weather forecast.` : ''}
+
 ${styleContext}
 
 User's Existing Wardrobe Items:
@@ -506,7 +510,7 @@ ${JSON.stringify(references.wardrobe)}
 
 ${params.repair ? 'The previous attempt did not pass validation. Carefully check every piece reference, include every trip day, and stay within the packing target. Never use placeholder IDs.' : ''}
 Your styling instructions are:
-1. **Sophistication & Cohesion**: Do not recommend generic or basic outfits. Design highly cohesive, fashionable, and aesthetic looks that match the local climate and fashion culture of ${destination} for the purpose of a ${purpose} trip.
+1. **Sophistication & Cohesion**: Do not recommend generic or basic outfits. Design highly cohesive, fashionable, and aesthetic looks that match the local climate and fashion culture of ${destination} for the purpose of a ${purpose} trip. For a multi-stop route, use each date's assigned stop and its own activity instead of assuming the first destination for every day.
 2. **Personalized Color Theory**: Utilize the user's style profile (especially skin tone, undertone, and contrast level) to choose flattering garment colors from their wardrobe. Match warm undertones with earth/warm tones, cool undertones with cool/jewel tones, and contrast level for bold vs. monochromatic coordination.
 3. **Daily Outfits**: For each day of the trip, curate a complete stylish daily outfit using items from the wardrobe. Ensure the color coordination and silhouette are highly elegant. Provide a clear, stylish, and professional 'rationale' explaining the styling synergy, color theory, and why the look is perfect for the destination's vibe.
 4. **Completeness**: Return exactly one daily outfit for EVERY calendar day from ${startDate} through ${endDate}, inclusive, numbered consecutively starting at 1. Only use exact item IDs from the supplied wardrobe; never invent IDs. Include every daily outfit item in packingList.

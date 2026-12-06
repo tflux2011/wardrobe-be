@@ -34,7 +34,7 @@ export function packingEmailHtml(ids: string[], wardrobe: {id:string;name:string
  const items=new Map(wardrobe.map(p=>[p.id,p]));
  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0">${ids.map(id=>items.get(id)).filter(Boolean).map(p=>`<tr><td style="padding:12px 0;border-bottom:1px solid #efede6;font-size:14px;color:#34352f">${escapeHtml(p!.name)}</td><td style="padding:12px 0 12px 12px;border-bottom:1px solid #efede6;text-align:right;font-size:12px;color:#929388">${escapeHtml(p!.category)}</td></tr>`).join('')}</table>`;
 }
-export function itineraryEmailHtml(days: {day:number;outfit:{name?:string;itemIds:string[];rationale?:string}}[],wardrobe:{id:string;name:string}[]) {
+export function itineraryEmailHtml(days: {day:number;destination?:string;outfit:{name?:string;itemIds:string[];rationale?:string}}[],wardrobe:{id:string;name:string}[]) {
  const items=new Map(wardrobe.map(p=>[p.id,p.name]));
- return days.map(d=>`<div style="margin:20px 0;padding:0 0 20px;border-bottom:1px solid #efede6"><p style="font-size:11px;color:#b86b4f;margin:0 0 6px">DAY ${escapeHtml(d.day)}</p><h3 style="font-size:17px;font-weight:400;color:#34352f;margin:0 0 8px">${escapeHtml(d.outfit.name||'Your look')}</h3><p style="margin:0;font-size:13px">${d.outfit.itemIds.map(id=>items.get(id)).filter(Boolean).map(escapeHtml).join(' · ')}</p></div>`).join('');
+ return days.map(d=>`<div style="margin:20px 0;padding:0 0 20px;border-bottom:1px solid #efede6"><p style="font-size:11px;color:#b86b4f;margin:0 0 6px">DAY ${escapeHtml(d.day)}${d.destination ? ` · ${escapeHtml(d.destination)}` : ''}</p><h3 style="font-size:17px;font-weight:400;color:#34352f;margin:0 0 8px">${escapeHtml(d.outfit.name||'Your look')}</h3><p style="margin:0;font-size:13px">${d.outfit.itemIds.map(id=>items.get(id)).filter(Boolean).map(escapeHtml).join(' · ')}</p></div>`).join('');
 }
