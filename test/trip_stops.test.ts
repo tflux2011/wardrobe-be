@@ -23,3 +23,11 @@ test('old trips remain valid and route length and transport are validated',()=>{
  assert.equal(tripRequestSchema.safeParse({...request,travelDetails:{...request.travelDetails,stops:Array(11).fill(stops[0])}}).success,false);
  assert.equal(tripRequestSchema.safeParse({...request,travelDetails:{...request.travelDetails,stops:[stops[0],{...stops[1],transport:'Teleport'}]}}).success,false);
 });
+
+test('calendar timing metadata is bounded and validated',()=>{
+ const request={destination:'Atlanta',startDate:'2026-12-10',endDate:'2026-12-10',purpose:'Exploring',travelDetails:{transport:'Flying',luggage:[],stops:[{destination:'Atlanta',startDate:'2026-12-10',endDate:'2026-12-10',transport:'Flying',calendarEvents:[{source:'google',start:'2026-12-10T08:00:00-06:00',end:'2026-12-10T10:00:00-05:00',allDay:false}]}]}};
+ assert.equal(tripRequestSchema.safeParse(request).success,true);
+ const stop=request.travelDetails.stops[0];
+ assert.equal(tripRequestSchema.safeParse({...request,travelDetails:{...request.travelDetails,stops:[{...stop,calendarEvents:[{...stop.calendarEvents[0],end:'bad'}]}]}}).success,false);
+ assert.equal(tripRequestSchema.safeParse({...request,travelDetails:{...request.travelDetails,stops:[{...stop,calendarEvents:Array(21).fill(stop.calendarEvents[0])}]}}).success,false);
+});

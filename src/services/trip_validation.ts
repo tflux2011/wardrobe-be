@@ -2,16 +2,25 @@ import { z } from 'zod';
 
 export const travelDetailsSchema=z.object({transport:z.enum(['Not decided','Flying','Train','Car','Bus','Other']),maxPieces:z.number().int().min(5).max(60).optional(),luggage:z.array(z.enum(['Personal item','Carry-on','Checked suitcase','Backpack','Weekend bag'])).max(5)});
 
+export const calendarTimingSchema=z.object({
+  source:z.enum(['google','device']),start:z.string().min(10).max(80),end:z.string().min(10).max(80),
+  allDay:z.boolean(),startTimeZone:z.string().max(100).optional(),endTimeZone:z.string().max(100).optional(),
+}).refine(v=>{
+  const pattern=v.allDay?/^\d{4}-\d{2}-\d{2}$/:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+  return pattern.test(v.start)&&pattern.test(v.end)&&Number.isFinite(Date.parse(v.start))&&Number.isFinite(Date.parse(v.end))&&Date.parse(v.end)>=Date.parse(v.start);
+},'Choose valid calendar event times.');
+
 export const tripStopSchema = z.object({
   destination: z.string().trim().min(2).max(200),
   startDate: z.string().max(40), endDate: z.string().max(40),
   transport: travelDetailsSchema.shape.transport,
+  calendarEvents:z.array(calendarTimingSchema).max(20).optional(),
   purpose: z.enum(["Exploring","Work","Celebration","Relaxing","Visiting friends & family","An adventure","Travel"]).optional(),
 });
 export type TripStop = z.infer<typeof tripStopSchema>;
 
 export const tripRequestSchema = z.object({
-  travelDetails: travelDetailsSchema.extend({stops: z.array(tripStopSchema).min(2).max(10).optional()}).optional(),
+  travelDetails: travelDetailsSchema.extend({stops: z.array(tripStopSchema).min(1).max(10).optional()}).optional(),
   destination: z.string().trim().min(2).max(200),
   homeCity: z.string().trim().max(200).optional(),
   purpose: z.string().trim().min(1).max(500),
