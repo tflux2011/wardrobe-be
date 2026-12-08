@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const travelDetailsSchema=z.object({transport:z.enum(['Not decided','Flying','Train','Car','Bus','Other']),maxPieces:z.number().int().min(5).max(60).optional(),luggage:z.array(z.enum(['Personal item','Carry-on','Checked suitcase','Backpack','Weekend bag'])).max(5)});
+export const travelDetailsSchema=z.object({title:z.string().trim().min(1).max(80).optional(),transport:z.enum(['Not decided','Flying','Train','Car','Bus','Other']),maxPieces:z.number().int().min(5).max(60).optional(),luggage:z.array(z.enum(['Personal item','Carry-on','Checked suitcase','Backpack','Weekend bag'])).max(5)});
 
 export const calendarTimingSchema=z.object({
   source:z.enum(['google','device']),start:z.string().min(10).max(80),end:z.string().min(10).max(80),
