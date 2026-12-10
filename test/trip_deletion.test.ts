@@ -24,8 +24,9 @@ test('deletions have durable intent, atomic outcome, ownership scope and one cor
  const app=express();app.use(requestLogger);app.use((req,_res,next)=>{if(req.get('x-test-user'))req.user={uid:'owner',email:null};next();});app.use('/api/trips',trips);app.use('/api/wardrobe',wardrobeRouter);
  const server=app.listen(0,'127.0.0.1');await once(server,'listening');t.after(async()=>{server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()));});
  const base=`http://127.0.0.1:${(server.address() as any).port}`;
- const headers={'x-test-user':'yes','x-clad-operation-id':'operation-one','x-clad-install-id':'install-one','authorization':'Bearer never-log-this-token'};
+ const headers={'x-test-user':'yes','x-clad-deletion-confirmation':'a'.repeat(64),'x-clad-operation-id':'operation-one','x-clad-install-id':'install-one','authorization':'Bearer never-log-this-token'};
  assert.equal((await fetch(base+'/api/trips/one',{method:'DELETE'})).status,401);assert.equal(events.length,0);
+ assert.equal((await fetch(base+'/api/trips/one',{method:'DELETE',headers:{'x-test-user':'yes'}})).status,428);assert.equal(deletes.length,0);
  const response=await fetch(base+'/api/trips/one',{method:'DELETE',headers});assert.equal(response.status,200);
  assert.deepEqual(deletes,[{where:{id:'one',userId:'owner'}}]);
  assert.deepEqual(events.map(e=>e.phase),['api_requested','api_committed']);

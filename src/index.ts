@@ -1,3 +1,4 @@
+import {deletionConfirmationRouter} from './services/deletion_confirmation';
 import { databasePoolMode } from './lib/database_connection';
 import { weatherRouter } from './routes/weather';
 import { ariaRouter } from './routes/aria';
@@ -33,7 +34,7 @@ if(Number.isInteger(proxyHops)&&proxyHops>0&&proxyHops<=3)app.set('trust proxy',
 
 // ── Middleware ────────────────────────────────────────────────────────────────
 const origins=[...new Set(['https://clad.style','https://www.clad.style','http://127.0.0.1:5174','http://localhost:5174',...(process.env.ALLOWED_ORIGIN||'').split(',').map(x=>x.trim()).filter(x=>x&&x!=='*')])];
-app.use(cors({origin:(origin,done)=>done(null,!origin||origins.includes(origin)),allowedHeaders:['Authorization','Content-Type','Idempotency-Key','X-Clad-Operation-Id','X-Clad-Install-Id','X-Clad-Client-Version','X-Clad-Delete-Intent']}));
+app.use(cors({origin:(origin,done)=>done(null,!origin||origins.includes(origin)),allowedHeaders:['Authorization','Content-Type','Idempotency-Key','X-Clad-Operation-Id','X-Clad-Install-Id','X-Clad-Client-Version','X-Clad-Delete-Intent','X-Clad-Deletion-Confirmation']}));
 app.use((_req,res,next)=>{res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');next();});
 app.use(requestLogger);
 app.use('/api', createRateLimiter({windowMs:60000,maxRequests:600}));
@@ -55,6 +56,7 @@ app.use('/api/outfits', requireAuth, apiRateLimiter, signMediaResponses, weeklyR
 app.use('/api/aria', requireAuth, apiRateLimiter, ariaRouter);
 app.use('/api/stylist', requireAuth, stylistRateLimiter, apiRateLimiter, signMediaResponses, stylistRouter);
 app.use('/api/weather',requireAuth,apiRateLimiter,weatherRouter);
+app.use('/api/deletion-confirmations', requireAuth, apiRateLimiter, deletionConfirmationRouter);
 app.use('/api/trips', requireAuth, apiRateLimiter, signMediaResponses, tripsRouter);
 
 // ── Health check ──────────────────────────────────────────────────────────────

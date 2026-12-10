@@ -178,6 +178,7 @@ adminRouter.post('/whitelist', async (req, res) => {
 });
 
 adminRouter.delete('/whitelist/:email', async (req, res) => {
+  if(req.get('X-Clad-Delete-Intent')!=='ui_confirmed')return res.status(428).json({error:'Confirm this removal first.'});
   const { email } = req.params;
   const normalizedEmail = email.toLowerCase().trim();
   

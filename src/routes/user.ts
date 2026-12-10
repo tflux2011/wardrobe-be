@@ -1,3 +1,4 @@
+import {requireDeletionConfirmation} from '../services/deletion_confirmation';
 import {beginDeletion,appendDeletion,deletionContext,deletionComplete,deletionFailed,DeletionAudit} from '../services/deletion_audit';
 import { protectCredentials } from '../middleware/abuse';
 import { usageSummary } from '../services/usage';
@@ -210,7 +211,7 @@ userRouter.get('/status', async (req: Request, res: Response) => {
 
 // DELETE /api/user
 // Permanently deletes the user and all associated data from the database.
-userRouter.delete('/', async (req: Request, res: Response) => {
+userRouter.delete('/', requireDeletionConfirmation, async (req: Request, res: Response) => {
   const uid = (req as any).user?.uid;
   
   if (!uid) {

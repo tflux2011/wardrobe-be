@@ -1,3 +1,4 @@
+import {requireDeletionConfirmation} from '../services/deletion_confirmation';
 import {beginDeletion,appendDeletion,deletionContext,deletionComplete,deletionFailed,DeletionAudit} from '../services/deletion_audit';
 import { withAllowance, lockUser } from '../services/usage';
 import { ApiError } from '../utils/errors';
@@ -219,7 +220,7 @@ router.patch('/:id/days/:index', async (req,res) => {
 });
 
 // DELETE one owned trip, with independently durable intent and atomic outcome.
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireDeletionConfirmation, async (req, res) => {
  const uid=req.user?.uid;if(!uid)return res.status(401).json({error:'Unauthorized'});
  const id=req.params.id as string;let audit:DeletionAudit|undefined;
  try{

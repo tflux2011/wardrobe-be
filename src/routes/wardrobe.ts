@@ -1,3 +1,4 @@
+import {requireDeletionConfirmation} from '../services/deletion_confirmation';
 import {beginDeletion,appendDeletion,deletionContext,deletionComplete,deletionFailed,DeletionAudit} from '../services/deletion_audit';
 import { withAllowance } from '../services/usage';
 import { garmentLimit, lockUser } from '../services/usage';
@@ -235,7 +236,7 @@ wardrobeRouter.post('/wear', async (req: Request, res: Response) => {
 });
 
 // DELETE /api/wardrobe/:id
-wardrobeRouter.delete('/:id',async(req:Request,res:Response)=>{
+wardrobeRouter.delete('/:id',requireDeletionConfirmation, async(req:Request,res:Response)=>{
  const uid=req.user?.uid;if(!uid)return res.status(401).json({error:'Unauthorized'});
  const id=req.params.id as string;let audit:DeletionAudit|undefined;
  try{
