@@ -1,4 +1,5 @@
-import { withAllowance } from '../services/usage';
+import {beginDeletion,appendDeletion,deletionContext,deletionComplete,deletionFailed,DeletionAudit} from '../services/deletion_audit';
+import { withAllowance, lockUser } from '../services/usage';
 import { ApiError } from '../utils/errors';
 import { appUrl, escapeHtml, packingEmailHtml, itineraryEmailHtml } from '../services/email_templates';
 import {generateValidatedTrip, TripGenerationError} from '../services/trip_generation';
@@ -24,6 +25,7 @@ router.get('/', async (req, res) => {
       orderBy: { startDate: 'asc' },
     });
 
+    res.locals.recordCount=trips.length;
     res.json(trips.map(t => ({
       ...t,
       packingList: JSON.parse(t.packingList),
@@ -216,27 +218,28 @@ router.patch('/:id/days/:index', async (req,res) => {
   } catch(error){console.error('Day update failed:',error);return res.status(500).json({error:'Could not update this day. Your previous plan is unchanged.'});}
 });
 
-// DELETE a trip
+// DELETE one owned trip, with independently durable intent and atomic outcome.
 router.delete('/:id', async (req, res) => {
-  try {
-    const uid = req.user?.uid;
-    const { id } = req.params;
-    
-    if (!uid) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
-    const deleted = await prisma.trip.deleteMany({
-      where: { id, userId: uid },
-    });
-
-    console.info(JSON.stringify({event:'trip_deleted',userId:uid,tripId:id,deletedCount:deleted.count,at:new Date().toISOString()}));
-    res.json({ success: true });
-  } catch (error) {
-    if(error instanceof ApiError)return res.status(error.statusCode).json({error:error.message,details:error.details});
-    console.error('Error deleting trip:', error);
-    res.status(500).json({ error: 'Failed to delete trip' });
-  }
+ const uid=req.user?.uid;if(!uid)return res.status(401).json({error:'Unauthorized'});
+ const id=req.params.id as string;let audit:DeletionAudit|undefined;
+ try{
+  audit=await beginDeletion(req,res,'Trip',id);
+  const context=audit;
+  const outcome=await prisma.$transaction(async tx=>{
+   await lockUser(tx,uid);
+   await deletionContext(tx,context);
+   const beforeCount=await tx.trip.count({where:{userId:uid}});
+   const deleted=await tx.trip.deleteMany({where:{id,userId:uid}});
+   const targetRemaining=await tx.trip.count({where:{id,userId:uid}});
+   const afterCount=await tx.trip.count({where:{userId:uid}});
+   const details={beforeCount,deletedCount:deleted.count,afterCount,targetRemaining};
+   await appendDeletion(context,'api_committed',details,tx);
+   return details;
+  });
+  deletionComplete(audit,outcome);
+  console.info(JSON.stringify({event:'trip_deleted',requestId:audit.requestId,userId:uid,tripId:id,deletedCount:outcome.deletedCount,at:new Date().toISOString()}));
+  return res.json({success:true,requestId:audit.requestId});
+ }catch(error){await deletionFailed(audit,error);return res.status(500).json({error:'Could not complete trip deletion. Please refresh before trying again.'});}
 });
 
 export default router;

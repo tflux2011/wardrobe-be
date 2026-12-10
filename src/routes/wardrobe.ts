@@ -1,3 +1,4 @@
+import {beginDeletion,appendDeletion,deletionContext,deletionComplete,deletionFailed,DeletionAudit} from '../services/deletion_audit';
 import { withAllowance } from '../services/usage';
 import { garmentLimit, lockUser } from '../services/usage';
 import { ownedPhoto, mediaId, removePrivatePhotos } from '../services/media';
@@ -78,6 +79,7 @@ wardrobeRouter.get('/', async (req: Request, res: Response) => {
       tags: JSON.parse(item.tags),
     }));
 
+    res.locals.recordCount=items.length;
     return res.json(items);
   } catch (error) {
     console.error('[wardrobe/get]', error);
@@ -233,41 +235,34 @@ wardrobeRouter.post('/wear', async (req: Request, res: Response) => {
 });
 
 // DELETE /api/wardrobe/:id
-wardrobeRouter.delete('/:id', async (req: Request, res: Response) => {
-  const uid = req.user?.uid;
-  if (!uid) return res.status(401).json({ error: 'Unauthorized' });
-
-  try {
-    const itemId = req.params.id as string;
-    // Ensure the item belongs to the user
-    const item = await prisma.clothingItem.findUnique({
-      where: { id: itemId },
-    });
-
-    if (!item) {
-      return res.status(404).json({ error: 'Item not found' });
-    }
-    
-    if (item.userId !== uid) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-
-    const assetId=mediaId(item.imageUrl);
-    const removePhoto=await prisma.$transaction(async tx=>{
-      await lockUser(tx,uid);
-      await tx.clothingItem.delete({where:{id:itemId}});
-      if(assetId && !await tx.clothingItem.count({where:{userId:uid,imageUrl:item.imageUrl}})) {
-        await tx.mediaAsset.updateMany({where:{id:assetId,userId:uid},data:{ready:false}});
-        return true;
-      }
-      return false;
-    });
-    if(removePhoto && assetId)try{await removePrivatePhotos(uid,[assetId]);}catch{console.error('[wardrobe/delete] Photo cleanup deferred');}
-    return res.json({ success: true });
-  } catch (error) {
-    console.error('[wardrobe/delete]', error);
-    return res.status(500).json({ error: 'Failed to delete item' });
-  }
+wardrobeRouter.delete('/:id',async(req:Request,res:Response)=>{
+ const uid=req.user?.uid;if(!uid)return res.status(401).json({error:'Unauthorized'});
+ const id=req.params.id as string;let audit:DeletionAudit|undefined;
+ try{
+  audit=await beginDeletion(req,res,'ClothingItem',id);const context=audit;
+  const outcome=await prisma.$transaction(async tx=>{
+   await lockUser(tx,uid);await deletionContext(tx,context);
+   const item=await tx.clothingItem.findUnique({where:{id}});
+   if(!item||item.userId!==uid){
+    await appendDeletion(context,'api_denied',{reason:item?'not_owner':'not_found'},tx);
+    return {denied:item?403:404};
+   }
+   const beforeCount=await tx.clothingItem.count({where:{userId:uid}});
+   const deleted=await tx.clothingItem.deleteMany({where:{id,userId:uid}});
+   const afterCount=await tx.clothingItem.count({where:{userId:uid}});
+   const targetRemaining=await tx.clothingItem.count({where:{id,userId:uid}});
+   const assetId=mediaId(item.imageUrl);
+   const removePhoto=!!(deleted.count&&assetId&&!await tx.clothingItem.count({where:{userId:uid,imageUrl:item.imageUrl}}));
+   if(removePhoto)await tx.mediaAsset.updateMany({where:{id:assetId!,userId:uid},data:{ready:false}});
+   const details={beforeCount,deletedCount:deleted.count,afterCount,targetRemaining};
+   await appendDeletion(context,'api_committed',details,tx);
+   return {...details,assetId,removePhoto};
+  });
+  if('denied' in outcome){deletionComplete(audit,{status:'denied',statusCode:outcome.denied});return res.status(outcome.denied!).json({error:outcome.denied===403?'Forbidden':'Item not found'});}
+  deletionComplete(audit,{beforeCount:outcome.beforeCount,deletedCount:outcome.deletedCount,afterCount:outcome.afterCount,targetRemaining:outcome.targetRemaining});
+  if(outcome.removePhoto&&outcome.assetId)try{await removePrivatePhotos(uid,[outcome.assetId]);}catch{console.error('[wardrobe/delete] Photo cleanup deferred');}
+  return res.json({success:true,requestId:audit.requestId});
+ }catch(error){await deletionFailed(audit,error);return res.status(500).json({error:'Could not complete clothing deletion. Please refresh before trying again.'});}
 });
 
 // GET /api/wardrobe/gaps

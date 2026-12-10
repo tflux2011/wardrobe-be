@@ -1,3 +1,4 @@
+import {beginDeletion,appendDeletion,deletionContext,deletionComplete,deletionFailed,DeletionAudit} from '../services/deletion_audit';
 import { protectCredentials } from '../middleware/abuse';
 import { usageSummary } from '../services/usage';
 import { removePrivatePhotos } from '../services/media';
@@ -216,7 +217,9 @@ userRouter.delete('/', async (req: Request, res: Response) => {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
+  let audit:DeletionAudit|undefined;
   try {
+    audit=await beginDeletion(req,res,'User',uid);
     const assets=await prisma.mediaAsset.findMany({where:{userId:uid},select:{id:true}});
     await removePrivatePhotos(uid,assets.map(a=>a.id));
     if(firebaseAuth)await firebaseAuth.deleteUser(uid).catch(error=>{if(error?.code!=='auth/user-not-found')throw error;});
@@ -226,13 +229,21 @@ userRouter.delete('/', async (req: Request, res: Response) => {
     
     // Deleting the user will cascade and delete all associated records 
     // (ClothingItem, Outfit, Trip) due to onDelete: Cascade in prisma schema.
-    await prisma.user.delete({
-      where: { id: uid },
+    const context=audit;
+    const outcome=await prisma.$transaction(async tx=>{
+      await deletionContext(tx,context);
+      const beforeTrips=await tx.trip.count({where:{userId:uid}}),beforeClothes=await tx.clothingItem.count({where:{userId:uid}});
+      await tx.user.delete({where:{id:uid}});
+      const afterTrips=await tx.trip.count({where:{userId:uid}}),afterClothes=await tx.clothingItem.count({where:{userId:uid}});
+      const details={beforeTrips,beforeClothes,afterTrips,afterClothes,cascade:true};
+      await appendDeletion(context,'api_committed',details,tx);return details;
     });
+    deletionComplete(audit,outcome);
 
     return res.json({ message: 'User data successfully deleted' });
   } catch (error) {
-    console.error('[user/delete]', error);
+    await deletionFailed(audit,error);
+    console.error('[user/delete] Account deletion did not finish');
     // If the user doesn't exist in Prisma, it might throw a record not found error,
     // which is fine, we still want to return a successful response so the frontend can proceed.
     if ((error as any).code === 'P2025') {
